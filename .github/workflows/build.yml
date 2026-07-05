@@ -1,0 +1,39 @@
+name: Build and Test
+on: [push, pull_request]
+
+jobs:
+  build:
+    name: Build and Test
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout Repository
+      uses: actions/checkout@v5
+    - name: Install Packages
+      run: sudo apt install glslang-dev glslang-tools
+    - name: Read Variables
+      id: variables
+      run: |
+        echo slang-commit="$(cat test/slang-shaders-commit)" >> $GITHUB_OUTPUT
+        echo reference-commit="$(cat test/reference-commit)" >> $GITHUB_OUTPUT
+    - name: Checkout Test Data
+      uses: actions/checkout@v5
+      with:
+        repository: libretro/slang-shaders
+        path: test/slang-shaders
+        ref: ${{ steps.variables.outputs.slang-commit }}
+    - name: Checkout Reference Data
+      uses: actions/checkout@v5
+      with:
+        repository: PCSX2/rashader-lite-test-reference
+        path: test/reference
+        ref: ${{ steps.variables.outputs.reference-commit }}
+    - name: Configure CMake
+      run: cmake -B build -DCMAKE_CXX_FLAGS_DEBUG="-g -O1"
+    - name: Build
+      run: make -C build -j$(nproc)
+    - name: Clear Reference Results
+      run: find test/reference -name "*.txt" -delete
+    - name: Test
+      run: PROGRESS="--joblog -" bash test/test.sh build/rashader-lite-tests
+    - name: Verify Test Results
+      run: git -C test/reference diff --exit-code
